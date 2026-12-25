@@ -243,9 +243,32 @@ a.back-link svg {margin-left: -6px;transform: translateY(0.5px);stroke: #007aff 
      </div> <!-- (END) STEP 1: Policy --> 
 
    <div class="wizard-step"> <!-- Step 2: Person details -->
-   <section class="section">
+    <section class="section">
+    <h2>Policyowner/Assignee Details</h2>    
     <div class="row">
-      <label style="flex:1">Insured's Name
+      <label style="flex:1">Policyowner/Assignee
+        <input id="Complx_Sign_PO_Name" class="persist" type="text" placeholder="Enter name">
+      </label>
+    </div>
+    <div class="row">
+    <label style="flex:1">IC No.
+        <input id="Complx_Sign_PO_NIRC" class="persist" type="text" placeholder="Enter NIRC no.">
+    </label>
+    </div>
+  </section>    
+    
+   <section class="section">
+    <h2>Insured Details</h2>
+
+    <div class="row">
+  <label style="display:flex; align-items:center; gap:4px; cursor:pointer; background: #f0f7ff; padding: 5px; border-radius: 8px;">
+    <input id="Complx_Insured_is_PO" type="checkbox" class="persist">
+    <span style="font-weight:500; color:var(--accent);">(Tick if) Insured is also Policy Owner</span>
+  </label>
+     </div>   
+       
+    <div class="row">
+      <label style="flex:1">Insured
         <input id="Complx_Insured_Name" class="persist" type="text" placeholder="Enter name">
       </label>
     </div>
@@ -257,27 +280,9 @@ a.back-link svg {margin-left: -6px;transform: translateY(0.5px);stroke: #007aff 
   </section>
 
   <section class="section">
-    <div class="row">
-      <label>
-      <input type="checkbox" id="same_as_insured"> Policyowner is same as Insured
-      </label>
-    </div>
-    
-    <div class="row">
-      <label style="flex:1">Name of Policyowner/Assignee
-        <input id="Complx_Sign_PO_Name" class="persist" type="text" placeholder="Enter name">
-      </label>
-    </div>
-    <div class="row">
-    <label style="flex:1">IC No.
-        <input id="Complx_Sign_PO_NIRC" class="persist" type="text" placeholder="Enter NIRC no.">
-    </label>
-    </div>
-  </section>
-
-  <section class="section">
+      <h2>Witness Details</h2>
       <div class="row">
-      <label style="flex:1">Name of Witness
+      <label style="flex:1">Witness
         <input id="Complx_Sign_Witness_Name" class="persist" type="text" placeholder="Enter name">
       </label>
     </div>
@@ -289,8 +294,21 @@ a.back-link svg {margin-left: -6px;transform: translateY(0.5px);stroke: #007aff 
         <input id="Complx_Sign_Witness_Mobile" class="persist" type="text" placeholder="Enter mobile no.">
       </label>
     </div>
-
   </section>
+
+    <section class="section">   
+    <h2>Trustee/Nominee Details</h2>    
+    <div class="row">
+      <label style="flex:1">Trustee/Nominee
+        <input id="Complx_Sign_Trustee_Name" class="persist" type="text" placeholder="Enter name">
+      </label>
+    </div>
+    <div class="row">
+      <label style="flex:1">IC No.
+        <input id="Complx_Sign_Trustee_NIRC" class="persist" type="text" placeholder="Enter NIRC no.">
+      </label>
+    </div>    
+    </section>    
   
 </div> <!-- (END) STEP 2: Person -->
 
@@ -711,17 +729,6 @@ a.back-link svg {margin-left: -6px;transform: translateY(0.5px);stroke: #007aff 
   <section class="section" data-sig-role="trustee" data-sig-title="Sign: Trustee">
     <h3>Trustee Signature</h3>
     <div class="row">
-      <label style="flex:1">Name of Trustee/Nominee
-        <input id="Complx_Sign_Trustee_Name" class="persist" type="text" placeholder="Enter name">
-      </label>
-    </div>
-    <div class="row">
-      <label style="flex:1">IC No.
-        <input id="Complx_Sign_Trustee_NIRC" class="persist" type="text" placeholder="Enter NIRC no.">
-      </label>
-    </div>
-
-    <div class="row">
       <label style="flex:1">Name: 
         <span id="Complx_Sign_Trustee_Name_Display" style="font-weight: 600;">-</span>
       </label>
@@ -1000,29 +1007,65 @@ function safeSetField(form, fieldName, value) {
   }
 }
 
-// AUTO FILL INSURED NAME
-document.getElementById('same_as_insured').addEventListener('change', function() {
-    const insuredName = document.getElementById('Complx_Insured_Name');
-     const insuredIC = document.getElementById('Complx_Insured_NIRC');
-    const poName = document.getElementById('Complx_Sign_PO_Name');
-    const poIC = document.getElementById('Complx_Sign_PO_NIRC');
+/* ---------- AUTO FILL INSURED FROM POLICYOWNER ---------- */
+function syncInsuredWithPO(shouldClearOnUncheck = false) {
+  const isSameCb = document.getElementById("Complx_Insured_is_PO");
+  const poName = document.getElementById("Complx_Sign_PO_Name");
+  const poIC = document.getElementById("Complx_Sign_PO_NIRC");
+  const insuredName = document.getElementById("Complx_Insured_Name");
+  const insuredIC = document.getElementById("Complx_Insured_NIRC");
 
-        if (this.checked) {
-        poName.value = insuredName.value;
-        poIC.value = insuredIC.value;
-        poName.readOnly = true;
-        poIC.readOnly = true;
-    } else {
-        poName.value = "";
-        poIC.value = "";
-        poName.readOnly = false;
-        poIC.readOnly = false;
+  if (!isSameCb || !poName || !poIC || !insuredName || !insuredIC) return;
+
+  if (isSameCb.checked) {
+    insuredName.value = poName.value.toUpperCase();
+    insuredIC.value = poIC.value.toUpperCase();
+    insuredName.readOnly = true;
+    insuredIC.readOnly = true;
+
+    localStorage.setItem(insuredName.id, insuredName.value);
+    localStorage.setItem(insuredIC.id, insuredIC.value);
+  } else {
+    insuredName.readOnly = false;
+    insuredIC.readOnly = false;
+
+    if (shouldClearOnUncheck) {
+      insuredName.value = "";
+      insuredIC.value = "";
+      localStorage.setItem(insuredName.id, "");
+      localStorage.setItem(insuredIC.id, "");
     }
+  }
+}
 
-    // Force the persistence script to save the changes (even the cleared ones)
-    poName.dispatchEvent(new Event('input', { bubbles: true }));
-    poIC.dispatchEvent(new Event('input', { bubbles: true }));
-});
+document.addEventListener("DOMContentLoaded", () => {
+  const isSameCb = document.getElementById("Complx_Insured_is_PO");
+  const poName = document.getElementById("Complx_Sign_PO_Name");
+  const poIC = document.getElementById("Complx_Sign_PO_NIRC");
+
+  if (isSameCb) {
+    // When checkbox is toggled by user
+    isSameCb.addEventListener("change", () => {
+      syncInsuredWithPO(true); // clear Insured fields if unticked
+      if (typeof showSaveStatus === "function") showSaveStatus();
+    });
+
+    // Live sync while typing in Policyowner fields (if checkbox is checked)
+    [poName, poIC].forEach(el => {
+      if (el) {
+        el.addEventListener("input", () => {
+          if (isSameCb.checked) {
+            syncInsuredWithPO(false);
+          }
+        });
+      }
+    });
+
+    // Restore locked/dimmed state on page load after .persist values are restored
+    setTimeout(() => syncInsuredWithPO(false), 50);
+  }
+});    
+
 
 /* ---------- Date Set Today Button ---------- */  
 function setSignedDateToday() {
