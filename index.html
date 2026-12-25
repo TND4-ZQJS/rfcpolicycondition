@@ -855,16 +855,19 @@ const CONTROLLER_BY_SECTION = {
 
 // ---------- UI ENABLE/DISABLE TOGGLE ----------
 document.addEventListener("DOMContentLoaded", () => {
-  function setSectionEnabled(sectionEl, enabled) {
+function setSectionEnabled(sectionEl, enabled) {
     if (!sectionEl) return;
     const inputs = sectionEl.querySelectorAll("input, select, textarea, button");
     inputs.forEach(el => el.disabled = !enabled);
 
-    // 👇 visual cue: either dim, or hide completely (choose one)
-    //sectionEl.style.opacity = enabled ? "1" : "0.6";
-    //sectionEl.style.pointerEvents = enabled ? "auto" : "none";
-    // If you prefer hiding instead of dimming, use:
     sectionEl.style.display = enabled ? "" : "none";
+
+    // Re-lock any inputs controlled by unchecked sub-checkboxes inside this section
+    if (enabled) {
+      sectionEl.querySelectorAll("input[type='checkbox'][data-controls]").forEach(cb => {
+        applySubCheckboxControl(cb, false);
+      });
+    }
   }
 
   Object.entries(CONTROLLER_BY_SECTION).forEach(([sectionId, controllerId]) => {
@@ -1067,46 +1070,6 @@ document.addEventListener("DOMContentLoaded", () => {
     setTimeout(() => syncInsuredWithPO(false), 50);
   }
 });    
-
-/* ---------- UNIVERSAL SUB-CHECKBOX TOGGLE + AUTO-CLEAR ---------- */
-function applySubCheckboxControl(checkbox, clearWhenUnchecked = false) {
-  const selector = checkbox.dataset.controls;
-  if (!selector) return;
-
-  const targets = document.querySelectorAll(selector);
-  const isEnabled = checkbox.checked;
-
-  targets.forEach(input => {
-    input.disabled = !isEnabled;
-
-    if (!isEnabled && clearWhenUnchecked) {
-      if (input.type === "checkbox" || input.type === "radio") {
-        input.checked = false;
-        localStorage.setItem(input.id, "false");
-      } else {
-        input.value = "";
-        localStorage.setItem(input.id, "");
-      }
-    }
-  });
-}
-
-function initSubCheckboxControls() {
-  document.querySelectorAll("input[type='checkbox'][data-controls]").forEach(cb => {
-    // Initialize state on page load (do NOT clear restored values if already checked)
-    applySubCheckboxControl(cb, false);
-
-    // Toggle + clear when user checks/unchecks
-    cb.addEventListener("change", () => {
-      applySubCheckboxControl(cb, true);
-      if (typeof showSaveStatus === "function") showSaveStatus();
-    });
-  });
-}
-
-// Run immediately after .persist values are restored
-initSubCheckboxControls();    
-
 
 /* ---------- Date Set Today Button ---------- */  
 function setSignedDateToday() {
@@ -1603,6 +1566,45 @@ function resetAllData() {
 
   /* ---------- Wire buttons ---------- */
 document.querySelectorAll(".persist").forEach(autoBindSave);
+
+/* ---------- UNIVERSAL SUB-CHECKBOX TOGGLE + AUTO-CLEAR ---------- */
+function applySubCheckboxControl(checkbox, clearWhenUnchecked = false) {
+  const selector = checkbox.dataset.controls;
+  if (!selector) return;
+
+  const targets = document.querySelectorAll(selector);
+  const isEnabled = checkbox.checked;
+
+  targets.forEach(input => {
+    input.disabled = !isEnabled;
+
+    if (!isEnabled && clearWhenUnchecked) {
+      if (input.type === "checkbox" || input.type === "radio") {
+        input.checked = false;
+        localStorage.setItem(input.id, "false");
+      } else {
+        input.value = "";
+        localStorage.setItem(input.id, "");
+      }
+    }
+  });
+}
+
+function initSubCheckboxControls() {
+  document.querySelectorAll("input[type='checkbox'][data-controls]").forEach(cb => {
+    // Initialize state on page load (do NOT clear restored values if already checked)
+    applySubCheckboxControl(cb, false);
+
+    // Toggle + clear when user checks/unchecks
+    cb.addEventListener("change", () => {
+      applySubCheckboxControl(cb, true);
+      if (typeof showSaveStatus === "function") showSaveStatus();
+    });
+  });
+}
+
+// Run immediately after .persist values are restored
+initSubCheckboxControls();
 
 // WIZARD TRACKER LOGIC
 const steps = document.querySelectorAll(".wizard-step");
