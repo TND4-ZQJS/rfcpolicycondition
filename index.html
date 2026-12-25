@@ -1001,412 +1001,440 @@ function saveToLocalStorage(id, value) {
   }
 }  
 
-/* ---------- SIGNATURE MODAL LOGIC (Owner + Payor) with HiDPI scaling ---------- */
+/* ---------- Signature Names Display ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  const fieldMap = {
+    "Complx_Sign_PO_Name": "Complx_Sign_PO_Name_Display",
+    "Complx_Sign_Witness_Name": "Complx_Sign_Witness_Name_Display",
+    "Complx_Sign_Trustee_Name": "Complx_Sign_Trustee_Name_Display",
+  };
+
+  function updateDisplay(storageKey, displayId, directValue = null) {
+    const displayEl = document.getElementById(displayId);
+    if (!displayEl) return;
+
+    const sourceInput = document.getElementById(storageKey);
+    const savedInStorage = localStorage.getItem(storageKey);
+    const inputVal = sourceInput ? sourceInput.value : "";
+
+    const value = (directValue !== null)
+      ? directValue
+      : (savedInStorage || inputVal);
+
+    displayEl.textContent = value ? value.toUpperCase() : "-";
+  }
+
+  function refreshAllDisplays() {
+    Object.entries(fieldMap).forEach(([storageKey, displayId]) => {
+      updateDisplay(storageKey, displayId);
+    });
+  }
+
+  Object.entries(fieldMap).forEach(([storageKey, displayId]) => {
+    const sourceInput = document.getElementById(storageKey);
+    if (sourceInput) {
+      sourceInput.addEventListener("input", (e) => {
+        updateDisplay(storageKey, displayId, e.target.value);
+      });
+      sourceInput.addEventListener("change", () => {
+        updateDisplay(storageKey, displayId);
+      });
+    }
+  });
+
+  refreshAllDisplays();
+  setTimeout(refreshAllDisplays, 100);
+});
+
+/* ---------- Signature Engine ---------- */
 let sigTarget = null;
 const sigModal = $("sigModal");
 const sigCanvas = $("sigCanvas");
-const sigCtx = sigCanvas.getContext("2d");
-let drawing = false;
-let scaleX = 1, scaleY = 1;
+const sigCtx = sigCanvas ? sigCanvas.getContext("2d") : null;
 
-/* Resize canvas to look crisp on any screen size & DPR */
-function resizeSigCanvas(){
-  const dpr = window.devicePixelRatio || 1;
-  const cssWidth = sigCanvas.clientWidth || sigCanvas.parentElement.clientWidth || 560;
-  const cssHeight = sigCanvas.clientHeight || 220;
-  sigCanvas.width = Math.max(1, Math.floor(cssWidth * dpr));
-  sigCanvas.height = Math.max(1, Math.floor(cssHeight * dpr));
-  sigCtx.setTransform(1,0,0,1,0,0); // reset
-  sigCtx.scale(dpr, dpr);
-  sigCtx.lineWidth = 2;
-  sigCtx.lineCap = "round";
-  sigCtx.strokeStyle = "#000";
-  scaleX = sigCanvas.width / (sigCanvas.getBoundingClientRect().width || cssWidth);
-  scaleY = sigCanvas.height / (sigCanvas.getBoundingClientRect().height || cssHeight);
-  // White background (prevents transparent PNG on PDFs)
-  //sigCtx.fillStyle = "#fff";
-  //sigCtx.fillRect(0,0,sigCanvas.width/scaleX, sigCanvas.height/scaleY);
+const signaturePad = new SignaturePad(sigCanvas, {
+  minWidth: 0.7,
+  maxWidth: 2.5,
+  penColor: "black",
+  backgroundColor: "rgba(0,0,0,0)"
+});
+
+function resizeCanvas() {
+  if (!sigCanvas) return;
+  const ratio = Math.max(window.devicePixelRatio || 1, 1);
+  const formId = typeof FORM_ID !== "undefined" ? FORM_ID : "Complx";
+  const storageKey = sigTarget ? `sig_${formId}_${sigTarget}` : null;
+  const savedFromStorage = storageKey ? localStorage.getItem(storageKey) : null;
+
+  sigCanvas.width = sigCanvas.offsetWidth * ratio;
+  sigCanvas.height = sigCanvas.offsetHeight * ratio;
+  sigCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+  signaturePad.clear();
+
+  if (savedFromStorage) {
+    const img = new Image();
+    img.onload = () => sigCtx.drawImage(img, 0, 0, sigCanvas.offsetWidth, sigCanvas.offsetHeight);
+    img.src = savedFromStorage;
+  }
 }
 
-function openSig(target){
-  sigTarget = target; // 'simple_owner' | 'simple_witness' | 'simple_assignee' | 'simple_oldsig'| 'simple_newsig'
+function openSig({ role, title }) {
+  sigTarget = role;
+  if ($("sigModalTitle")) $("sigModalTitle").textContent = title || `Sign: ${role}`;
 
-if (target === 'simple_owner') {
-  $("sigModalTitle").textContent = "Sign: Policy Owner";
-} else if (target === 'simple_witness') {
-  $("sigModalTitle").textContent = "Sign: Witness";
-} else if (target === 'simple_assignee') {
-  $("sigModalTitle").textContent = "Sign: Trustee";
-}
+  if (sigModal) {
+    sigModal.style.display = "block";
+    sigModal.setAttribute("aria-hidden", "false");
+  }
 
-  sigModal.style.display = "block";
-  sigModal.setAttribute("aria-hidden", "false");
-
-  // Next frame: ensure layout settled then resize canvas
-  requestAnimationFrame(()=>{
-    resizeSigCanvas();
-  sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
-  
-    // If there is an existing signature, draw it to current canvas size
-    const existing = localStorage.getItem("sig_"+target);
-    if (existing){
-      const img = new Image();
-      img.onload = ()=>{
-        // cover the canvas area with existing image
-        sigCtx.drawImage(img, 0, 0, sigCanvas.width/scaleX, sigCanvas.height/scaleY);
-      };
-      img.src = existing;
-    }
+  requestAnimationFrame(() => {
+    resizeCanvas();
   });
 }
-$("sigClear").addEventListener("click", ()=>{
-  sigCtx.clearRect(0,0,sigCanvas.width, sigCanvas.height);
-  // Repaint white bg in CSS pixels
-  //sigCtx.fillStyle="#fff"; sigCtx.fillRect(0,0,sigCanvas.width/scaleX, sigCanvas.height/scaleY);
-});
-$("sigCancel").addEventListener("click", closeSigModal);
-function closeSigModal(){
-  sigModal.style.display = "none";
-  sigModal.setAttribute("aria-hidden", "true");
+
+function closeSigModal() {
+  if (sigModal) {
+    sigModal.style.display = "none";
+    sigModal.setAttribute("aria-hidden", "true");
+  }
   sigTarget = null;
 }
-$("sigDone").addEventListener("click", ()=>{
-  if(!sigTarget) return;
+
+$("sigDone")?.addEventListener("click", () => {
+  if (!sigTarget || signaturePad.isEmpty()) return;
+
+  const formId = typeof FORM_ID !== "undefined" ? FORM_ID : "Complx";
   const dataURL = sigCanvas.toDataURL("image/png");
-  localStorage.setItem("sig_"+sigTarget, dataURL);
-  const preview = $("preview_"+sigTarget);
-  preview.innerHTML = `<img alt="Signature ${sigTarget}" src="${dataURL}">`;
+
+  localStorage.setItem(`sig_${formId}_${sigTarget}`, dataURL);
+
+  const block = document.querySelector(`[data-sig-role="${sigTarget}"]`);
+  const previewDiv = block?.querySelector("[data-sig-preview]");
+  if (previewDiv) {
+    previewDiv.innerHTML = `<img src="${dataURL}" style="max-height:100%; width:auto; pointer-events:none;" alt="Signature ${sigTarget}">`;
+  }
   closeSigModal();
 });
 
-/* Drawing (mouse + touch) with coordinate conversion */
-function getPos(e){
-  const rect = sigCanvas.getBoundingClientRect();
-  if(e.touches && e.touches[0]){
-    return { x: (e.touches[0].clientX - rect.left), y: (e.touches[0].clientY - rect.top) };
-  }
-  return { x: (e.clientX - rect.left), y: (e.clientY - rect.top) };
-}
-function startDraw(e){
-  drawing = true;
-  sigCtx.beginPath();
-  const {x,y}=getPos(e);
-  sigCtx.moveTo(x, y);
-  e.preventDefault?.();
-}
-function endDraw(){ drawing = false; sigCtx.beginPath(); }
-function moveDraw(e){
-  if(!drawing) return;
-  const {x,y} = getPos(e);
-  sigCtx.lineTo(x, y);
-  sigCtx.stroke();
-  sigCtx.beginPath();
-  sigCtx.moveTo(x, y);
-  e.preventDefault?.();
-}
-sigCanvas.addEventListener("mousedown", startDraw);
-sigCanvas.addEventListener("mousemove", moveDraw);
-window.addEventListener("mouseup", endDraw);
-sigCanvas.addEventListener("touchstart", startDraw, {passive:false});
-sigCanvas.addEventListener("touchmove", moveDraw, {passive:false});
-sigCanvas.addEventListener("touchend", endDraw);
-window.addEventListener("resize", ()=> {
-  // Only resize when modal is open to avoid reflow glitches
-  if(sigModal.getAttribute("aria-hidden")==="false"){ 
-    const img = new Image();
-    img.onload = ()=>{
-      resizeSigCanvas();
-      sigCtx.drawImage(img, 0, 0, sigCanvas.width/scaleX, sigCanvas.height/scaleY);
-    };
-    img.src = sigCanvas.toDataURL("image/png");
-  }
-});
+$("sigClear")?.addEventListener("click", () => signaturePad.clear());
+$("sigCancel")?.addEventListener("click", closeSigModal);
+window.addEventListener("resize", resizeCanvas);
 
-/* Clear preview buttons + Restore previews on load */
-$("clearPreview_Simple_Owner").addEventListener("click", ()=>{
-  localStorage.removeItem("sig_simple_owner");
-  $("preview_simple_owner").innerHTML = `<span>Tap to Sign (Policyowner/Assignee)</span>`;
-});
-$("clearPreview_Simple_Witness").addEventListener("click", ()=>{
-  localStorage.removeItem("sig_simple_witness");
-  $("preview_simple_witness").innerHTML = `<span>Tap to Sign (Witness)</span>`;
-});
-$("clearPreview_Simple_Assignee").addEventListener("click", ()=>{
-  localStorage.removeItem("sig_simple_assignee");
-  $("preview_simple_assignee").innerHTML = `<span>Tap to Sign (Trustee/Nominee)</span>`;
-});
+/* ---------- Initialize Signature Fields ---------- */
+function initSignatureFields() {
+  const formId = typeof FORM_ID !== "undefined" ? FORM_ID : "Complx";
 
-window.addEventListener("DOMContentLoaded", ()=>{
-  ["owner","witness","assignee"].forEach(role=>{
-    const saved = localStorage.getItem("sig_simple_"+role);
-    if(saved){ $("preview_simple_"+role).innerHTML = `<img alt="Signature ${role}" src="${saved}">`; }
+  document.querySelectorAll("[data-sig-role]").forEach((block) => {
+    const role = block.dataset.sigRole;
+    const title = block.dataset.sigTitle || `Sign: ${role}`;
+    const previewEl = block.querySelector("[data-sig-preview]");
+    const clearBtn = block.querySelector("[data-sig-clear]");
+    const defaultText = `<span>Tap to Sign (${role.charAt(0).toUpperCase() + role.slice(1)})</span>`;
+
+    if (previewEl) {
+      previewEl.style.cursor = "pointer";
+      previewEl.addEventListener("click", (e) => {
+        e.preventDefault();
+        openSig({ role, title });
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        localStorage.removeItem(`sig_${formId}_${role}`);
+        if (previewEl) previewEl.innerHTML = defaultText;
+      });
+    }
+
+    const saved = localStorage.getItem(`sig_${formId}_${role}`) || localStorage.getItem(`sig_${role}`);
+    if (saved && previewEl) {
+      previewEl.innerHTML = `<img src="${saved}" style="max-height:100%; width:auto; pointer-events:none;" alt="Signature ${role}">`;
+    }
   });
-});
-  
+}
 
-/* ---------- GENERATE PDF ---------- */
-async function fillPDF(){
+/* ---------- PDF Embedding Engine ---------- */
+async function embedSignatureToPdf(pdfDoc, pageIndex, options) {
+  const { role, x, y, factor = 0.40 } = options;
+
+  const formId = typeof FORM_ID !== "undefined" ? FORM_ID : "Complx";
+  const primaryKey = `sig_${formId}_${role}`;
+
+  let sigDataUri = localStorage.getItem(primaryKey)
+                || localStorage.getItem(`sig_${role}`)
+                || localStorage.getItem(role);
+
+  if (!sigDataUri || !sigDataUri.startsWith("data:image/png")) {
+    console.warn(`No valid PNG signature found for role: ${role} (key tried: ${primaryKey})`);
+    return;
+  }
+
   try {
-    $("generate").disabled = true;
+    const img = await pdfDoc.embedPng(sigDataUri);
+    const originalSize = img.size();
 
-    const res = await fetch(PDF_FILENAME);
-    if (!res.ok) throw new Error("Cannot load PDF: " + PDF_FILENAME);
-    const bytes = await res.arrayBuffer();
-    const pdfDoc = await PDFLib.PDFDocument.load(bytes);
-    const form = pdfDoc.getForm();
+    const baseWidth = 250;
+    const aspectRatio = originalSize.width / originalSize.height;
+    const renderWidth = baseWidth * factor;
+    const renderHeight = (baseWidth / aspectRatio) * factor;
 
     const pages = pdfDoc.getPages();
-    const page = pages[2]; // use 2nd page
+    const targetPage = pages[pageIndex];
 
-
-    // FILL FORM FIELDS FROM LOCALSTORAGE HERE
-const fieldNames = [
-  "Complx_Insured_Name",
-  "Complx_PolicyNo",
-  "Complx_Insured_NIRC",
-  "Complx_Occupation_New",
-  "Complx_Occupation_Comp",
-  "Complx_Occupation_Duty",
-  "Complx_Occupation_MM",
-  "Complx_Occupation_YYYY",
-  "Complx_Occupation_Nature",
-  "Complx_ReducePremium_Basic_Yes",
-  "Complx_ReducePremium_Basic_Amt",
-  "Complx_ReducePremium_Topup_Yes",
-  "Complx_ReducePremium_Topup_Amt",
-  "Complx_IncreaseFA_Basic",
-  "Complx_IncreaseFA_Basic_Yes",
-  "Complx_IncreaseFA_Rider_Yes",
-  "Complx_IncreaseFA_Rider1_Name",
-  "Complx_IncreaseFA_Rider1_FA",
-  "Complx_IncreaseFA_Rider2_Name",
-  "Complx_IncreaseFA_Rider3_Name",
-  "Complx_IncreaseFA_Rider2_FA", 
-  "Complx_IncreaseFA_Rider3_FA", 
-  "Complx_AddRider_Yes",
-  "Complx_AddRider1_Name",
-  "Complx_AddRider1_Term",
-  "Complx_AddRider1_FA",
-  "Complx_AddRider2_Name",
-  "Complx_AddRider3_Name",
-  "Complx_AddRider2_Term",
-  "Complx_AddRider3_Term",
-  "Complx_AddRider2_FA",
-  "Complx_AddRider3_FA",
-  "Complx_Review_Rating",
-  "Complx_Review_Exclusion",
-  "Complx_ReduceFA_Basic_Yes",
-  "Complx_ReduceFA_Basic_Amt",
-  "Complx_ReduceFA_Rider_Yes",
-  "Complx_ReduceFA_Rider1_Name2",
-  "Complx_ReduceFA_Rider1_Name3",
-  "Complx_ReduceFA_Rider1_FA1",
-  "Complx_ReduceFA_Rider1_FA2",
-  "Complx_ReduceFA_Rider1_FA3",
-  "Complx_CancelRider_Yes",
-  "Complx_ReduceFA_Rider_Name1",
-  "Complx_CancelRider_Name1",
-  "Complx_CancelRider_Name2",
-  "Complx_CancelRider_Name3",
-  "Complx_CancelRider_Name4",
-  "Complx_CancelRider_Name5",
-  "Complx_CancelRider_Name6",
-  "Complx_Others_Line1",
-  "Complx_Others_Line2",
-  "Complx_Others_Line3",
-  "Complx_Others_Line4",
-  "Complx_Sign_State",
-  "Complx_Sign_Day",
-  "Complx_Sign_Month",
-  "Complx_Sign_Year",
-  "Complx_Sign_PO_Name",
-  "Complx_Sign_PO_NIRC",
-  "Complx_Sign_Trustee_Name",
-  "Complx_Sign_Trustee_NIRC",
-  "Complx_Sign_Witness_Name",
-  "Complx_Sign_Witness_NIRC",
-  "Complx_Sign_Witness_Mobile"
-];
-
-fieldNames.forEach(fieldName => {
-  // If the UI section containing this field is currently unticked, skip it.
-  if (!shouldIncludeFieldByUI(fieldName)) return;
-
-  const value = localStorage.getItem(fieldName);
-  safeSetField(form, fieldName, value);
-});
-    
-    /* --------- SIGNATURE IMAGE EMBEDDING (embedPng + drawImage) --------- */
-
-// Owner signature FillPDF
-const sig_Simple_Owner = localStorage.getItem("sig_simple_owner");
-if (sig_Simple_Owner) {
-  try {
-    const img_Simple_Owner = await pdfDoc.embedPng(sig_Simple_Owner);
-    const { width, height } = img_Simple_Owner.size();
-
-    const previewEl = document.getElementById("preview_simple_owner");
-    const boxW = previewEl.offsetWidth;
-    const boxH = previewEl.offsetHeight;
-
-    const scale = Math.min(boxW / width, boxH / height);
-    let drawW = width * scale;
-    let drawH = height * scale;
-
-    const factor = 0.40;    // % scale
-    const posX = 50;         // X position on PDF
-    const posY = 620;        // Y position on PDF
-
-    drawW *= factor;
-    drawH *= factor;
-
-    page.drawImage(img_Simple_Owner, {
-      x: posX,
-      y: posY,
-      width: drawW,
-      height: drawH
-    });
-  } catch (e) {
-    console.error(e);
+    if (targetPage) {
+      targetPage.drawImage(img, {
+        x: x,
+        y: y,
+        width: renderWidth,
+        height: renderHeight
+      });
+    } else {
+      console.error(`Page index ${pageIndex} does not exist in the PDF template.`);
+    }
+  } catch (err) {
+    console.error(`Error embedding signature for role ${role}:`, err);
   }
 }
 
-// Witness signature FillPDF
-const sig_Simple_Witness = localStorage.getItem("sig_simple_witness");
-if (sig_Simple_Witness) {
-  try {
-    const img_Simple_Witness = await pdfDoc.embedPng(sig_Simple_Witness);
-    const { width, height } = img_Simple_Witness.size();
-
-    const previewEl = document.getElementById("preview_simple_witness");
-    const boxW = previewEl.offsetWidth;
-    const boxH = previewEl.offsetHeight;
-
-    const scale = Math.min(boxW / width, boxH / height);
-    let drawW = width * scale;
-    let drawH = height * scale;
-
-    const factor = 0.40;    // % scale
-    const posX = 410;         // X position on PDF
-    const posY = 620;        // Y position on PDF
-
-    drawW *= factor;
-    drawH *= factor;
-
-    page.drawImage(img_Simple_Witness, {
-      x: posX,
-      y: posY,
-      width: drawW,
-      height: drawH
-    });
-  } catch (e) {
-    console.error(e);
+/* ---------- AUTO INITIALIZE BOTH ON LOAD ---------- */
+function initApp() {
+  if (typeof initSignatureFields === "function") {
+    initSignatureFields();
   }
 }
 
-
-// Assignee signature FillPDF
-const sig_Simple_Assignee = localStorage.getItem("sig_simple_assignee");
-if (sig_Simple_Assignee) {
-  try {
-    const img_Simple_Assignee = await pdfDoc.embedPng(sig_Simple_Assignee);
-    const { width, height } = img_Simple_Assignee.size();
-
-    const previewEl = document.getElementById("preview_simple_assignee");
-    const boxW = previewEl.offsetWidth;
-    const boxH = previewEl.offsetHeight;
-
-    const scale = Math.min(boxW / width, boxH / height);
-    let drawW = width * scale;
-    let drawH = height * scale;
-
-    const factor = 0.40;    // % scale
-    const posX = 230;         // X position on PDF
-    const posY = 620;        // Y position on PDF
-
-    drawW *= factor;
-    drawH *= factor;
-
-    page.drawImage(img_Simple_Assignee, {
-      x: posX,
-      y: posY,
-      width: drawW,
-      height: drawH
-    });
-  } catch (e) {
-    console.error(e);
-  }
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
 }
-    
+/* ---------- (END) Signature Engine ---------- */
+
+
+/* ---------- Generate PDF ---------- */
+async function fillPDF(templateFileName, action = 'download') {
+  const actionButtons = document.querySelectorAll('.actions button');
+  actionButtons.forEach(btn => btn.disabled = true);
+
+  const getValue = (id) => {
+    const el = document.getElementById(id);
+    return el ? el.value : "";
+  };
+
+  try {
+    // 1. Fetch template PDF
+    const response = await fetch(templateFileName);
+    if (!response.ok) {
+      throw new Error(`Failed to load template file: ${templateFileName}`);
+    }
+    const existingPdfBytes = await response.arrayBuffer();
+
+    // 2. Load PDF document & get interactive form
+    const pdfDoc = await PDFLib.PDFDocument.load(existingPdfBytes);
+    const form = pdfDoc.getForm();
+
+    // Policy Information - FillPDF
+    safeSetText(form, "Complx_PolicyNo", $("Complx_PolicyNo").value);
+    safeSetText(form, "Complx_Insured_Name", $("Complx_Insured_Name").value);
+    safeSetText(form, "Complx_Insured_NIRC", $("Complx_Insured_NIRC").value);
+
+    // Section A - Review Occupation Rating/Change of Occupation - FillPDF
+    if ($("Updateoccupation").checked) {
+      safeSetText(form, "Complx_Occupation_New", $("Complx_Occupation_New").value);
+      safeSetText(form, "Complx_Occupation_MM", $("Complx_Occupation_MM").value);
+      safeSetText(form, "Complx_Occupation_YYYY", $("Complx_Occupation_YYYY").value);
+      safeSetText(form, "Complx_Occupation_Comp", $("Complx_Occupation_Comp").value);
+      safeSetText(form, "Complx_Occupation_Nature", $("Complx_Occupation_Nature").value);
+      safeSetText(form, "Complx_Occupation_Duty", $("Complx_Occupation_Duty").value);
+    }
+
+    // Section B - Reduction of Regular Premium - FillPDF
+    if ($("Reducepremium").checked) {
+      safeCheck(form, "Complx_ReducePremium_Basic_Yes", $("Complx_ReducePremium_Basic_Yes").checked);
+      safeSetText(form, "Complx_ReducePremium_Basic_Amt", $("Complx_ReducePremium_Basic_Amt").value);
+      safeCheck(form, "Complx_ReducePremium_Topup_Yes", $("Complx_ReducePremium_Topup_Yes").checked);
+      safeSetText(form, "Complx_ReducePremium_Topup_Amt", $("Complx_ReducePremium_Topup_Amt").value);
+    }
+
+    // Section C - Increase of Face Amount - FillPDF
+    if ($("IncreaseFA").checked) {
+      safeCheck(form, "Complx_IncreaseFA_Basic_Yes", $("Complx_IncreaseFA_Basic_Yes").checked);
+      safeSetText(form, "Complx_IncreaseFA_Basic", $("Complx_IncreaseFA_Basic").value);
+      safeCheck(form, "Complx_IncreaseFA_Rider_Yes", $("Complx_IncreaseFA_Rider_Yes").checked);
+
+      safeSetText(form, "Complx_IncreaseFA_Rider1_Name", $("Complx_IncreaseFA_Rider1_Name").value);
+      safeSetText(form, "Complx_IncreaseFA_Rider1_FA", $("Complx_IncreaseFA_Rider1_FA").value);
+      safeSetText(form, "Complx_IncreaseFA_Rider2_Name", $("Complx_IncreaseFA_Rider2_Name").value);
+      safeSetText(form, "Complx_IncreaseFA_Rider2_FA", $("Complx_IncreaseFA_Rider2_FA").value);
+      safeSetText(form, "Complx_IncreaseFA_Rider3_Name", $("Complx_IncreaseFA_Rider3_Name").value);
+      safeSetText(form, "Complx_IncreaseFA_Rider3_FA", $("Complx_IncreaseFA_Rider3_FA").value);
+    }
+
+    // Section D - Additional Rider(s) - FillPDF
+    if ($("Addrider").checked) {
+      safeCheck(form, "Complx_AddRider_Yes", $("Complx_AddRider_Yes").checked);
+
+      safeSetText(form, "Complx_AddRider1_Name", $("Complx_AddRider1_Name").value);
+      safeSetText(form, "Complx_AddRider1_Term", $("Complx_AddRider1_Term").value);
+      safeSetText(form, "Complx_AddRider1_FA", $("Complx_AddRider1_FA").value);
+
+      safeSetText(form, "Complx_AddRider2_Name", $("Complx_AddRider2_Name").value);
+      safeSetText(form, "Complx_AddRider2_Term", $("Complx_AddRider2_Term").value);
+      safeSetText(form, "Complx_AddRider2_FA", $("Complx_AddRider2_FA").value);
+
+      safeSetText(form, "Complx_AddRider3_Name", $("Complx_AddRider3_Name").value);
+      safeSetText(form, "Complx_AddRider3_Term", $("Complx_AddRider3_Term").value);
+      safeSetText(form, "Complx_AddRider3_FA", $("Complx_AddRider3_FA").value);
+    }
+
+    // Section E - Review of Medical Rating or Exclusion - FillPDF
+    if ($("Reviewmedrating").checked) {
+      safeCheck(form, "Complx_Review_Rating", $("Complx_Review_Rating").checked);
+      safeCheck(form, "Complx_Review_Exclusion", $("Complx_Review_Exclusion").checked);
+    }
+
+    // Section F - Reduction of Face Amount - FillPDF
+    if ($("ReduceFA").checked) {
+      safeCheck(form, "Complx_ReduceFA_Basic_Yes", $("Complx_ReduceFA_Basic_Yes").checked);
+      safeSetText(form, "Complx_ReduceFA_Basic_Amt", $("Complx_ReduceFA_Basic_Amt").value);
+      safeCheck(form, "Complx_ReduceFA_Rider_Yes", $("Complx_ReduceFA_Rider_Yes").checked);
+
+      safeSetText(form, "Complx_ReduceFA_Rider_Name1", $("Complx_ReduceFA_Rider_Name1").value);
+      safeSetText(form, "Complx_ReduceFA_Rider1_FA1", $("Complx_ReduceFA_Rider1_FA1").value);
+      safeSetText(form, "Complx_ReduceFA_Rider1_Name2", $("Complx_ReduceFA_Rider1_Name2").value);
+      safeSetText(form, "Complx_ReduceFA_Rider1_FA2", $("Complx_ReduceFA_Rider1_FA2").value);
+      safeSetText(form, "Complx_ReduceFA_Rider1_Name3", $("Complx_ReduceFA_Rider1_Name3").value);
+      safeSetText(form, "Complx_ReduceFA_Rider1_FA3", $("Complx_ReduceFA_Rider1_FA3").value);
+    }
+
+    // Section G - Cancellation of Rider(s) - FillPDF
+    if ($("Cancelrider").checked) {
+      safeCheck(form, "Complx_CancelRider_Yes", $("Complx_CancelRider_Yes").checked);
+
+      safeSetText(form, "Complx_CancelRider_Name1", $("Complx_CancelRider_Name1").value);
+      safeSetText(form, "Complx_CancelRider_Name2", $("Complx_CancelRider_Name2").value);
+      safeSetText(form, "Complx_CancelRider_Name3", $("Complx_CancelRider_Name3").value);
+      safeSetText(form, "Complx_CancelRider_Name4", $("Complx_CancelRider_Name4").value);
+      safeSetText(form, "Complx_CancelRider_Name5", $("Complx_CancelRider_Name5").value);
+      safeSetText(form, "Complx_CancelRider_Name6", $("Complx_CancelRider_Name6").value);
+    }
+
+    // Section H - Others - FillPDF
+    if ($("Otherschangecondition").checked) {
+      safeSetText(form, "Complx_Others_Line1", $("Complx_Others_Line1").value);
+      safeSetText(form, "Complx_Others_Line2", $("Complx_Others_Line2").value);
+      safeSetText(form, "Complx_Others_Line3", $("Complx_Others_Line3").value);
+      safeSetText(form, "Complx_Others_Line4", $("Complx_Others_Line4").value);
+    }
+
+    // Signing Details - FillPDF
+    safeSelect(form, "Complx_Sign_State", $("Complx_Sign_State").value);
+    safeSelect(form, "Complx_Sign_Day", $("Complx_Sign_Day").value);
+    safeSelect(form, "Complx_Sign_Month", $("Complx_Sign_Month").value);
+    safeSelect(form, "Complx_Sign_Year", $("Complx_Sign_Year").value);
+
+    safeSetText(form, "Complx_Sign_PO_Name", $("Complx_Sign_PO_Name").value);
+    safeSetText(form, "Complx_Sign_PO_NIRC", $("Complx_Sign_PO_NIRC").value);
+    safeSetText(form, "Complx_Sign_Trustee_Name", $("Complx_Sign_Trustee_Name").value);
+    safeSetText(form, "Complx_Sign_Trustee_NIRC", $("Complx_Sign_Trustee_NIRC").value);
+
+    safeSetText(form, "Complx_Sign_Witness_Name", $("Complx_Sign_Witness_Name").value);
+    safeSetText(form, "Complx_Sign_Witness_NIRC", $("Complx_Sign_Witness_NIRC").value);
+    safeSetText(form, "Complx_Sign_Witness_Mobile", $("Complx_Sign_Witness_Mobile").value);
+
+    // Embed Signatures (0-indexed page numbering: Page 3 = index 2)
+    const targetPageIndex = 2;
+
+    await embedSignatureToPdf(pdfDoc, targetPageIndex, { role: "owner",   x: 50,  y: 620, factor: 0.40 });
+    await embedSignatureToPdf(pdfDoc, targetPageIndex, { role: "trustee", x: 230, y: 620, factor: 0.40 });
+    await embedSignatureToPdf(pdfDoc, targetPageIndex, { role: "witness", x: 410, y: 620, factor: 0.40 });
+
     // Flatten form fields before saving
     //form.flatten();
-    
-       // Save & download FillPDF
-    const pdfBytes = await pdfDoc.save();
 
-    // 1. Get Policy Number and handle naming
-    const policyInput = document.getElementById('Complx_PolicyNo');
+    const pdfBytes = await pdfDoc.save();
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+
+    // Construct output filename with policy number fallback
+    const policyVal = getValue("Complx_PolicyNo");
     let policyNum = "NEW";
-    
-    if (policyInput && policyInput.value.trim() !== "") {
-        // Remove special characters that aren't allowed in filenames
-        policyNum = policyInput.value.trim().replace(/[^a-z0-9]/gi, '_');
+
+    if (policyVal.trim() !== "") {
+      policyNum = policyVal.trim().replace(/[^a-z0-9]/gi, '_');
+    } else {
+      const savedPolicy = localStorage.getItem("Complx_PolicyNo");
+      if (savedPolicy && savedPolicy.trim() !== "") {
+        policyNum = savedPolicy.trim().replace(/[^a-z0-9]/gi, '_');
+      }
     }
 
     const finalFileName = `${policyNum}_RFC_Policy_Condition.pdf`;
 
-    // 2. Trigger Download
-    const blob = new Blob([pdfBytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); 
-    
-    a.href = url; 
-    a.download = finalFileName; // Dynamic name applied here
-    
-    document.body.appendChild(a); 
-    a.click(); 
-    a.remove();
-    
-    setTimeout(()=> URL.revokeObjectURL(url), 2500);
+    // Execute action (View in new tab OR Force Download)
+    if (action === 'view') {
+      window.open(url, '_blank');
+    } else {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = finalFileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
 
-  } catch(err){
+    // Clean up Blob URL memory leak after 5 seconds
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+  } catch (err) {
+    console.error("Critical PDF Error:", err);
     alert("PDF generation failed: " + (err.message || err));
-    console.error(err);
   } finally {
-    // This assumes your $ helper is defined: const $ = id => document.getElementById(id);
-    $("generate").disabled = false;
+    actionButtons.forEach(btn => btn.disabled = false);
   }
 }
 
-
-
 /* ---------- RESET ALL DATA function ---------- */
-function resetAll() {
+function resetAllData() {
   if (!confirm("Are you sure you want to reset the form? All saved data will be cleared.")) {
     return;
   }
 
-  // 1) Clear ALL saved keys
-  localStorage.clear();
+  // 1) Clear ALL saved keys that belong to this form
+  const formId = typeof FORM_ID !== "undefined" ? FORM_ID : "Complx";
+  const keys = Object.keys(localStorage);
+  keys.forEach(k => {
+    if (k.startsWith(`${formId}_`) || k.startsWith(`sig_${formId}_`)) {
+      localStorage.removeItem(k);
+    }
+  });
+  ["sig_owner", "sig_witness", "sig_trustee", "sig_simple_owner", "sig_simple_witness", "sig_simple_assignee"].forEach(k => localStorage.removeItem(k));
 
-  // 2) Clear the live UI values (inputs, checkboxes, radios, selects, textareas)
+  // 2) Clear the live UI values
   document.querySelectorAll("input, select, textarea").forEach(el => {
     if (!el.id) return;
-    if (el.type === "checkbox" || el.type === "radio") {
-      el.checked = false;
-    } else {
-      el.value = "";
+    if (el.type === "checkbox" || el.type === "radio") el.checked = false;
+    else el.value = "";
+  });
+
+  // 3) Reset live signer name displays
+  ["Complx_Sign_PO_Name_Display", "Complx_Sign_Witness_Name_Display", "Complx_Sign_Trustee_Name_Display"].forEach(id => {
+    const el = $(id);
+    if (el) el.textContent = "-";
+  });
+
+  // 4) Reset Signature Previews
+  document.querySelectorAll("[data-sig-role]").forEach(block => {
+    const role = block.dataset.sigRole;
+    const previewEl = block.querySelector("[data-sig-preview]");
+    if (previewEl) {
+      previewEl.innerHTML = `<span>Tap to Sign (${role.charAt(0).toUpperCase() + role.slice(1)})</span>`;
     }
   });
 
-  // 3) Reset signature previews
-  $("preview_simple_owner").innerHTML   = `<span>Tap to Sign (Policyowner/Assignee)</span>`;
-  $("preview_simple_witness").innerHTML = `<span>Tap to Sign (Witness)</span>`;
-  $("preview_simple_assignee").innerHTML = `<span>Tap to Sign (Trustee/Nominee)</span>`;
-
-
-  // 4) Update status text if you have it
-  showSaveStatus();
+  if (typeof showSaveStatus === "function") showSaveStatus();
 }
 
   /* ---------- Wire buttons ---------- */
