@@ -386,15 +386,15 @@ a.back-link svg {margin-left: -6px;transform: translateY(0.5px);stroke: #007aff 
     </div>
   </section>
 
-    <!-- SECTION B: Reduce Regular Premium -->
+<!-- SECTION B: Reduce Regular Premium -->
   <section class="section" id="ReducepremiumSection">
     <h2>B. Reduction of Regular Premium</h2>
     <div id="UserOption" class="grid-2">
       <div>
-        <label class="inline"><input id="Complx_ReducePremium_Basic_Yes" class="persist" type="checkbox">Reduce Basic Investment Premium to</label><small class="muted">RM per Annum</small><input id="Complx_ReducePremium_Basic_Amt" class="persist" type="text" placeholder="Enter amount (RM per annum)">
+        <label class="inline"><input id="Complx_ReducePremium_Basic_Yes" class="persist" type="checkbox" data-controls=".ctrl-reduce-basic">Reduce Basic Investment Premium to</label><small class="muted">RM per Annum</small><input id="Complx_ReducePremium_Basic_Amt" class="persist ctrl-reduce-basic" type="text" placeholder="Enter amount (RM per annum)">
       </div>
       <div>
-        <label class="inline"><input id="Complx_ReducePremium_Topup_Yes" class="persist" type="checkbox">Reduce Regular Top Up Premium to</label><small class="muted">RM per Annum</small><input id="Complx_ReducePremium_Topup_Amt" class="persist" type="text" placeholder="Enter amount (RM per annum)">
+        <label class="inline"><input id="Complx_ReducePremium_Topup_Yes" class="persist" type="checkbox" data-controls=".ctrl-reduce-topup">Reduce Regular Top Up Premium to</label><small class="muted">RM per Annum</small><input id="Complx_ReducePremium_Topup_Amt" class="persist ctrl-reduce-topup" type="text" placeholder="Enter amount (RM per annum)">
       </div>
     </div>
   </section>
@@ -1067,6 +1067,45 @@ document.addEventListener("DOMContentLoaded", () => {
     setTimeout(() => syncInsuredWithPO(false), 50);
   }
 });    
+
+/* ---------- UNIVERSAL SUB-CHECKBOX TOGGLE + AUTO-CLEAR ---------- */
+function applySubCheckboxControl(checkbox, clearWhenUnchecked = false) {
+  const selector = checkbox.dataset.controls;
+  if (!selector) return;
+
+  const targets = document.querySelectorAll(selector);
+  const isEnabled = checkbox.checked;
+
+  targets.forEach(input => {
+    input.disabled = !isEnabled;
+
+    if (!isEnabled && clearWhenUnchecked) {
+      if (input.type === "checkbox" || input.type === "radio") {
+        input.checked = false;
+        localStorage.setItem(input.id, "false");
+      } else {
+        input.value = "";
+        localStorage.setItem(input.id, "");
+      }
+    }
+  });
+}
+
+function initSubCheckboxControls() {
+  document.querySelectorAll("input[type='checkbox'][data-controls]").forEach(cb => {
+    // Initialize state on page load (do NOT clear restored values if already checked)
+    applySubCheckboxControl(cb, false);
+
+    // Toggle + clear when user checks/unchecks
+    cb.addEventListener("change", () => {
+      applySubCheckboxControl(cb, true);
+      if (typeof showSaveStatus === "function") showSaveStatus();
+    });
+  });
+}
+
+// Run immediately after .persist values are restored
+initSubCheckboxControls();    
 
 
 /* ---------- Date Set Today Button ---------- */  
