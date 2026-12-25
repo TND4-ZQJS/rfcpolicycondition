@@ -606,56 +606,91 @@ input[readonly] {
         </div>
   </section>
 
-  <!-- SECTION: Owner/Policyowner Signature -->
-  <section class="section">
-    <h2>Signature of Policy Owner/Assignee</h2>
+<!-- SECTION: Owner/Policyowner Signature -->
+  <section class="section" data-sig-role="owner" data-sig-title="Sign: Policy Owner">
+    <h3>Policy Owner Signature</h3>
 
-        <div class="sig-preview" id="preview_simple_owner" onclick="openSig('simple_owner')">
-      <span>Tap to Sign (Policyowner / Assignee)</span>
+    <div class="row">
+      <label style="flex:1">Name: 
+        <span id="Complx_Sign_PO_Name_Display" style="font-weight: 600;">-</span>
+      </label>
+    </div>
+
+    <div class="sig-preview" data-sig-preview>
+      <span>Tap to Sign (Policy Owner)</span>
     </div>
     <div class="row">
-      <button id="clearPreview_Simple_Owner" class="secondary" type="button">Clear Signature</button>
+      <button class="secondary" type="button" data-sig-clear>Clear Signature</button>
     </div>
   </section>
 
   <!-- SECTION: Witness Signature -->
-  <section class="section">
-    <h2>Signature of Witness</h2>
+  <section class="section" data-sig-role="witness" data-sig-title="Sign: Witness">
+    <h3>Witness Signature</h3>
 
-    <div class="sig-preview" id="preview_simple_witness" onclick="openSig('simple_witness')">
+    <div class="row">
+      <label style="flex:1">Name: 
+        <span id="Complx_Sign_Witness_Name_Display" style="font-weight: 600;">-</span>
+      </label>
+    </div>
+
+    <div class="sig-preview" data-sig-preview>
       <span>Tap to Sign (Witness)</span>
     </div>
     <div class="row">
-      <button id="clearPreview_Simple_Witness" class="secondary" type="button">Clear Signature</button>
+      <button class="secondary" type="button" data-sig-clear>Clear Signature</button>
     </div>
   </section>
-  
-    <!-- SECTION: Assignee -->
-  <section class="section">
-    <h2>Signature of Trustee(s)/Nominee(s)</h2>
+
+  <!-- SECTION: Trustee Signature -->
+  <section class="section" data-sig-role="trustee" data-sig-title="Sign: Trustee">
+    <h3>Trustee Signature</h3>
     <div class="row">
       <label style="flex:1">Name of Trustee/Nominee
         <input id="Complx_Sign_Trustee_Name" class="persist" type="text" placeholder="Enter name">
       </label>
     </div>
     <div class="row">
-    <label style="flex:1">IC No.
+      <label style="flex:1">IC No.
         <input id="Complx_Sign_Trustee_NIRC" class="persist" type="text" placeholder="Enter NIRC no.">
-    </label>
+      </label>
     </div>
 
+    <div class="row">
+      <label style="flex:1">Name: 
+        <span id="Complx_Sign_Trustee_Name_Display" style="font-weight: 600;">-</span>
+      </label>
+    </div>
 
-    <div class="sig-preview" id="preview_simple_assignee" onclick="openSig('simple_assignee')">
-      <span>Tap to Sign (Trustee/Nominee)</span>
+    <div class="sig-preview" data-sig-preview>
+      <span>Tap to Sign (Trustee)</span>
     </div>
     <div class="row">
-      <button id="clearPreview_Simple_Assignee" class="secondary" type="button">Clear Signature</button>
+      <button class="secondary" type="button" data-sig-clear>Clear Signature</button>
     </div>
   </section>
-    
-    <section class="section actions">
-    <button id="generate">Generate PDF</button>
-    <button id="resetAll" class="secondary">Reset All</button>
+
+  <!-- SECTION: Generate PDF / Reset Form -->
+  <section class="section">
+    <h2>Generate PDF / Reset Form</h2>
+    <div class="action-center">
+      <div class="pdf-grid">
+        <div class="doc-row">
+          <div class="doc-info">
+            <b class="doc-title">Request For Change of Policy Condition</b>
+            <span class="doc-sub">LF5189 (email to POS : mypos@manulife.my )</span>
+          </div>
+          <div class="actions">
+            <button type="button" onclick="fillPDF('Request-For-Change-of-Policy-Condition_LF5189_fillable.pdf', 'view')" class="btn-secondary">View</button>
+            <button type="button" onclick="fillPDF('Request-For-Change-of-Policy-Condition_LF5189_fillable.pdf', 'download')" class="btn-primary">Download</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="reset-container">
+        <button type="button" onclick="resetAllData()" class="btn-reset">Reset All Fields & Signatures</button>
+      </div>
+    </div>
   </section>
 
   
@@ -681,6 +716,7 @@ input[readonly] {
 </button>
 
 <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.2.0/dist/signature_pad.umd.min.js"></script>
 <script>
 
   function $(id) {
@@ -689,6 +725,32 @@ input[readonly] {
   
 /* ---------- CONFIG ---------- */
 const PDF_FILENAME = "Request-For-Change-of-Policy-Condition_LF5189_fillable.pdf";
+const FORM_ID = "Complx";
+
+/* ---------- helpers ---------- */
+function $(id) { return document.getElementById(id); }
+
+function safeSetText(form, name, text) {
+  try {
+    form.getTextField(name).setText(String(text || "").toUpperCase());
+  } catch (e) { /* missing field ok */ }
+}
+
+function safeCheck(form, name, checked) {
+  try {
+    const cb = form.getCheckBox(name);
+    if (checked) cb.check();
+    else cb.uncheck();
+  } catch (e) { /* missing field ok */ }
+}
+
+function safeSelect(form, name, value) {
+  try {
+    if (value) form.getDropdown(name).select(String(value));
+  } catch (e) {
+    safeSetText(form, name, value);
+  }
+}
 
 // ---------- SECTION CONTROL CONFIG ----------
 const CONTROLLER_BY_SECTION = {
