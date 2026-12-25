@@ -1643,8 +1643,13 @@ if (backToMainLink) {
             window.location.href = "dashboard.html";
         }
     });
-}    
+}   
 
+// Top Navigator Menu logic
+function toggleMobileMenu() {
+  const navMenu = document.getElementById('navMenu');
+  if (navMenu) navMenu.classList.toggle('show');
+}      
 
 </script>
 </body>
